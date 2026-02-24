@@ -1,0 +1,697 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Gestión de Proyecto - Landings España</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        /* Estilos personalizados para el Gantt */
+        .gantt-grid {
+            display: grid;
+            grid-template-columns: 200px repeat(30, minmax(55px, 1fr)); /* Título + 30 días laborables */
+            gap: 1px;
+            background-color: #e5e7eb;
+            border: 1px solid #e5e7eb;
+            overflow-x: auto;
+        }
+        .gantt-header {
+            background-color: #f9fafb;
+            font-weight: 600;
+            font-size: 0.75rem;
+            text-align: center;
+            padding: 0.5rem 0.25rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        .gantt-cell {
+            background-color: white;
+            padding: 0.5rem;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .gantt-task-row {
+            display: contents;
+        }
+        .gantt-bar-container {
+            grid-column: 2 / -1;
+            display: grid;
+            grid-template-columns: repeat(30, 1fr);
+            position: relative;
+            background-color: white;
+            border-bottom: 1px solid #e5e7eb;
+        }
+        .gantt-bar {
+            height: 24px;
+            border-radius: 4px;
+            margin-top: 8px;
+            font-size: 0.75rem;
+            color: white;
+            display: flex;
+            align-items: center;
+            padding: 0 8px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+        }
+        
+        /* Ocultar scrollbars para diseño más limpio */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f1f1f1; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #94a3b8; 
+        }
+    </style>
+</head>
+<body class="bg-gray-50 h-screen flex overflow-hidden text-gray-800 font-sans">
+
+    <!-- Sidebar -->
+    <aside class="w-64 bg-gray-900 text-white flex flex-col shadow-xl z-20">
+        <div class="p-6 flex items-center gap-3 border-b border-gray-800">
+            <div class="bg-blue-500 p-2 rounded-lg">
+                <i class="fa-solid fa-rocket text-white"></i>
+            </div>
+            <h1 class="text-xl font-bold tracking-tight">ProjectDev</h1>
+        </div>
+        
+        <div class="p-4 border-b border-gray-800">
+            <label class="block text-xs font-semibold text-gray-400 uppercase tracking-wider mb-2">
+                Fecha de Inicio del Proyecto
+            </label>
+            <input type="date" id="project-start-date" class="w-full bg-gray-800 text-white text-sm rounded border border-gray-700 px-3 py-2 focus:outline-none focus:border-blue-500 transition-colors" onchange="handleDateChange(this.value)">
+        </div>
+
+        <div class="p-4 text-xs font-semibold text-gray-400 uppercase tracking-wider">
+            Fase 1: España
+        </div>
+
+        <nav class="flex-1 px-3 space-y-1">
+            <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 bg-gray-800 rounded-md text-sm font-medium transition-colors">
+                <i class="fa-solid fa-chart-pie w-5 text-center text-blue-400"></i> Resumen
+            </button>
+            <button onclick="switchTab('backlog')" id="nav-backlog" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-800 rounded-md text-sm font-medium transition-colors text-gray-300">
+                <i class="fa-solid fa-list-check w-5 text-center text-purple-400"></i> Backlog
+            </button>
+            <button onclick="switchTab('sprint')" id="nav-sprint" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-800 rounded-md text-sm font-medium transition-colors text-gray-300">
+                <i class="fa-solid fa-person-running w-5 text-center text-green-400"></i> Sprint Activo (Control)
+            </button>
+            <button onclick="switchTab('gantt')" id="nav-gantt" class="nav-btn w-full flex items-center gap-3 px-3 py-2.5 hover:bg-gray-800 rounded-md text-sm font-medium transition-colors text-gray-300">
+                <i class="fa-solid fa-timeline w-5 text-center text-orange-400"></i> Diagrama Gantt
+            </button>
+        </nav>
+
+        <div class="p-4 border-t border-gray-800 text-xs text-gray-400">
+            <p><i class="fa-solid fa-server mr-1"></i> Infra: 2 VPS + NAS QNAP</p>
+        </div>
+    </aside>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col h-screen overflow-hidden relative">
+        <!-- Header -->
+        <header class="bg-white border-b border-gray-200 h-16 flex items-center justify-between px-8 z-10">
+            <h2 id="page-title" class="text-xl font-bold text-gray-800">Resumen del Proyecto</h2>
+            <div class="flex items-center gap-4">
+                <span class="bg-blue-100 text-blue-800 text-xs font-semibold px-2.5 py-1 rounded-full border border-blue-200">
+                    Por Iniciar
+                </span>
+                <div class="h-8 w-8 rounded-full bg-blue-600 flex items-center justify-center text-white font-bold text-sm shadow">
+                    AD
+                </div>
+            </div>
+        </header>
+
+        <!-- Scrollable Content Area -->
+        <div class="flex-1 overflow-auto p-8" id="main-container">
+            <!-- Los contenidos se inyectan aquí vía JS -->
+        </div>
+    </main>
+
+    <script>
+        // --- ESTADO GLOBAL Y DATOS ---
+        let globalStartDate = new Date(2026, 1, 24); // 24 Feb 2026 por defecto
+
+        const projectData = {
+            info: {
+                title: "Ventas España - Landing Pages",
+                description: "Desarrollo de landing pages optimizadas para SEO para servicios de Energía y Telefonía en España. Captura de leads en CSV alojado en un NAS.",
+                infrastructure: "2 VPS (1 Proxy Inverso para enmascaramiento y balanceo, 1 Servidor Principal) [Pendientes de compra] + Servidor NAS QNAP (Ya configurado)."
+            },
+            sprints: [
+                {
+                    id: 1,
+                    name: "Sprint 1: Infraestructura y Arquitectura Base",
+                    status: "active",
+                    startDate: "", // Se autocalcula
+                    endDate: "",   // Se autocalcula
+                    tasks: [
+                        {
+                            id: "T1",
+                            title: "Adquisición y Configuración de VPS",
+                            assignee: "DevOps",
+                            status: "todo",
+                            startDay: 1, duration: 6, // Relativo al inicio del proyecto (Día Laborable)
+                            subtasks: [
+                                { id: "ST1.1", title: "Definir proveedores, contratar y aprovisionar 2 VPS", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST1.2", title: "Configuración inicial de SO y hardening básico", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST1.3", title: "Configurar Nginx como Proxy/Balanceador en VPS 1", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST1.4", title: "Asegurar red privada/comunicación entre VPS 1 y VPS 2", done: false, days: [false, false, false, false, false, false] }
+                            ]
+                        },
+                        {
+                            id: "T2",
+                            title: "Integración de NAS QNAP y Lógica CSV",
+                            assignee: "Backend",
+                            status: "todo",
+                            startDay: 5, duration: 6,
+                            subtasks: [
+                                { id: "ST2.1", title: "Conectar y montar volumen del NAS QNAP existente en VPS Principal", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST2.2", title: "Creación de estructura de carpetas y permisos en NAS", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST2.3", title: "Desarrollo de Script para escribir Leads en formato CSV", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST2.4", title: "Pruebas de escritura concurrente hacia el QNAP", done: false, days: [false, false, false, false, false, false] }
+                            ]
+                        }
+                    ]
+                },
+                {
+                    id: 2,
+                    name: "Sprint 2: Diseño, Frontend y SEO",
+                    status: "planned",
+                    startDate: "", // Se autocalcula
+                    endDate: "",   // Se autocalcula
+                    tasks: [
+                        {
+                            id: "T3",
+                            title: "Landing Page: Energía",
+                            assignee: "Frontend",
+                            status: "todo",
+                            startDay: 11, duration: 8,
+                            subtasks: [
+                                { id: "ST3.1", title: "Diseño UI/UX en Figma orientado a conversión", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST3.2", title: "Maquetación HTML/Tailwind responsiva (Mobile First)", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST3.3", title: "Integración de formulario con backend CSV", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST3.4", title: "Implementación de etiquetas SEO (Meta, Schema.org)", done: false, days: [false, false, false, false, false, false] }
+                            ]
+                        },
+                        {
+                            id: "T4",
+                            title: "Landing Page: Telefonía",
+                            assignee: "Frontend",
+                            status: "todo",
+                            startDay: 17, duration: 8,
+                            subtasks: [
+                                { id: "ST4.1", title: "Adaptación de diseño y copys para sector telefonía", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST4.2", title: "Maquetación y ajustes responsivos", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST4.3", title: "Integración de formulario independiente con backend", done: false, days: [false, false, false, false, false, false] },
+                                { id: "ST4.4", title: "Auditoría de rendimiento y optimización (Lighthouse)", done: false, days: [false, false, false, false, false, false] }
+                            ]
+                        }
+                    ]
+                }
+            ]
+        };
+
+        // --- LÓGICA DE FECHAS (Excluyendo Domingos) ---
+        // Función para sumar X días laborables (lun-sab) a una fecha
+        function addWorkingDays(startDate, daysToAdd) {
+            let currentDate = new Date(startDate);
+            let addedDays = 0;
+            
+            // Si es el día 1, no sumamos nada al inicio, solo comprobamos si es domingo
+            if(daysToAdd === 0) {
+                 if(currentDate.getDay() === 0) currentDate.setDate(currentDate.getDate() + 1);
+                 return currentDate;
+            }
+
+            while (addedDays < daysToAdd) {
+                currentDate.setDate(currentDate.getDate() + 1);
+                // Si no es domingo (0), contamos el día
+                if (currentDate.getDay() !== 0) {
+                    addedDays++;
+                }
+            }
+            return currentDate;
+        }
+
+        function recalculateDates() {
+            projectData.sprints.forEach(sprint => {
+                let minDay = Infinity;
+                let maxDay = 0;
+                
+                sprint.tasks.forEach(task => {
+                    if (task.startDay < minDay) minDay = task.startDay;
+                    if (task.startDay + task.duration - 1 > maxDay) maxDay = task.startDay + task.duration - 1;
+                });
+                
+                // Calculamos fecha de inicio del sprint (minDay - 1 días laborables después del inicio del proyecto)
+                let sDate = addWorkingDays(globalStartDate, minDay - 1);
+                sprint.startDate = sDate.toISOString().split('T')[0];
+                
+                // Calculamos fecha de fin del sprint (maxDay - 1 días laborables después del inicio del proyecto)
+                let eDate = addWorkingDays(globalStartDate, maxDay - 1);
+                sprint.endDate = eDate.toISOString().split('T')[0];
+            });
+        }
+
+        function handleDateChange(newDateStr) {
+            if(!newDateStr) return;
+            const parts = newDateStr.split('-');
+            globalStartDate = new Date(parts[0], parts[1]-1, parts[2]);
+            
+            // Si la fecha seleccionada es domingo, la pasamos al lunes
+            if(globalStartDate.getDay() === 0) {
+                globalStartDate.setDate(globalStartDate.getDate() + 1);
+                document.getElementById('project-start-date').value = globalStartDate.toISOString().split('T')[0];
+            }
+
+            recalculateDates();
+            
+            // Re-renderizar pestaña actual
+            const activeBtn = document.querySelector('.nav-btn.bg-gray-800');
+            if(activeBtn) {
+                switchTab(activeBtn.id.replace('nav-', ''));
+            }
+        }
+
+        function formatDateLocale(dateString) {
+            if(!dateString) return "";
+            const parts = dateString.split('-');
+            const d = new Date(parts[0], parts[1]-1, parts[2]);
+            return d.toLocaleDateString('es-ES', { year: 'numeric', month: 'short', day: 'numeric', weekday: 'short' });
+        }
+
+        // --- SISTEMA DE PESTAÑAS Y RENDERIZADO ---
+        const container = document.getElementById('main-container');
+        const pageTitle = document.getElementById('page-title');
+
+        function switchTab(tabId) {
+            // Actualizar UI de botones
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-gray-800', 'text-white');
+                btn.classList.add('text-gray-300');
+            });
+            const activeBtn = document.getElementById(`nav-${tabId}`);
+            if(activeBtn) {
+                activeBtn.classList.add('bg-gray-800', 'text-white');
+                activeBtn.classList.remove('text-gray-300');
+            }
+
+            container.innerHTML = '';
+            
+            switch(tabId) {
+                case 'dashboard':
+                    pageTitle.innerText = "Resumen del Proyecto";
+                    renderDashboard();
+                    break;
+                case 'backlog':
+                    pageTitle.innerText = "Backlog del Proyecto";
+                    renderBacklog();
+                    break;
+                case 'sprint':
+                    pageTitle.innerText = "Control Diario - Sprint Activo";
+                    renderSprint();
+                    break;
+                case 'gantt':
+                    pageTitle.innerText = "Diagrama de Gantt";
+                    renderGantt();
+                    break;
+            }
+        }
+
+        // --- VISTAS ---
+        function renderDashboard() {
+            const html = `
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <!-- Tarjeta Info Principal -->
+                    <div class="lg:col-span-2 bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <h3 class="text-xl font-bold mb-2 text-gray-800">${projectData.info.title}</h3>
+                        <p class="text-gray-600 mb-6">${projectData.info.description}</p>
+                        
+                        <div class="bg-blue-50 rounded-lg p-5 border border-blue-100">
+                            <h4 class="font-bold text-blue-900 mb-3 flex items-center gap-2">
+                                <i class="fa-solid fa-network-wired"></i> Arquitectura del Sistema
+                            </h4>
+                            <ul class="space-y-3 text-sm text-blue-800">
+                                <li class="flex items-start gap-2">
+                                    <i class="fa-solid fa-cart-shopping mt-0.5 text-blue-500"></i>
+                                    <span><strong>Adquisición de VPS:</strong> Compra pendiente de 2 servidores privados virtuales.</span>
+                                </li>
+                                <li class="flex items-start gap-2">
+                                    <i class="fa-solid fa-shield-halved mt-0.5 text-blue-500"></i>
+                                    <span><strong>VPS 1 (Proxy/Load Balancer):</strong> Enmascara la IP real, gestiona certificados SSL y distribuye tráfico.</span>
+                                </li>
+                                <li class="flex items-start gap-2">
+                                    <i class="fa-solid fa-server mt-0.5 text-blue-500"></i>
+                                    <span><strong>VPS 2 (Servidor Principal):</strong> Aloja la web principal, procesa los leads y lógica de negocio.</span>
+                                </li>
+                                <li class="flex items-start gap-2">
+                                    <i class="fa-solid fa-hard-drive mt-0.5 text-blue-500"></i>
+                                    <span><strong>Servidor NAS QNAP:</strong> Equipo ya configurado en red. Se montará como volumen para guardar los archivos <code>leads_energia.csv</code> y <code>leads_telefonia.csv</code> accesibles para el call center.</span>
+                                </li>
+                                <li class="flex items-start gap-2">
+                                    <i class="fa-solid fa-magnifying-glass-chart mt-0.5 text-blue-500"></i>
+                                    <span><strong>Requisito SEO:</strong> Diseño semántico, tiempos de carga rápidos y meta-etiquetas optimizadas para Google España.</span>
+                                </li>
+                            </ul>
+                        </div>
+                    </div>
+
+                    <!-- Tarjeta Estado -->
+                    <div class="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
+                        <h3 class="font-bold text-gray-800 mb-4">Métricas Rápidas</h3>
+                        <div class="space-y-4">
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="text-gray-500">Progreso Sprint 1</span>
+                                    <span class="font-semibold">0%</span>
+                                </div>
+                                <div class="w-full bg-gray-200 rounded-full h-2">
+                                    <div class="bg-blue-500 h-2 rounded-full" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div class="pt-4 border-t border-gray-100">
+                                <div class="flex items-center gap-3 text-sm text-gray-600 mb-2">
+                                    <i class="fa-solid fa-cart-arrow-down text-orange-500"></i> Compra de VPS pendiente
+                                </div>
+                                <div class="flex items-center gap-3 text-sm text-gray-600 mb-2">
+                                    <i class="fa-regular fa-calendar-check text-blue-500"></i> Trabajo: Lunes a Sábado
+                                </div>
+                                <div class="flex items-center gap-3 text-sm text-gray-600">
+                                    <i class="fa-regular fa-circle text-gray-400"></i> 16 Subtareas totales planificadas
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            `;
+            container.innerHTML = html;
+        }
+
+        function renderBacklog() {
+            let html = `<div class="space-y-6">`;
+            
+            projectData.sprints.forEach(sprint => {
+                const isActive = sprint.status === 'active';
+                const badgeClass = isActive ? 'bg-blue-100 text-blue-800' : 'bg-gray-100 text-gray-800';
+                const badgeText = isActive ? 'En Curso' : 'Planificado';
+
+                html += `
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                    <div class="bg-gray-50 p-4 border-b border-gray-200 flex justify-between items-center">
+                        <div>
+                            <h3 class="font-bold text-lg text-gray-800">${sprint.name}</h3>
+                            <p class="text-xs text-gray-500 mt-1 capitalize"><i class="fa-regular fa-calendar mr-1"></i> ${formatDateLocale(sprint.startDate)} - ${formatDateLocale(sprint.endDate)}</p>
+                        </div>
+                        <span class="${badgeClass} text-xs font-semibold px-2.5 py-1 rounded-full border">${badgeText}</span>
+                    </div>
+                    <div class="p-0">
+                        <ul class="divide-y divide-gray-100">
+                `;
+
+                sprint.tasks.forEach(task => {
+                    html += `
+                            <li class="p-4 hover:bg-gray-50 transition-colors">
+                                <div class="flex items-center justify-between mb-2">
+                                    <div class="flex items-center gap-3">
+                                        <span class="text-xs font-mono font-bold text-gray-400 bg-gray-100 px-2 py-1 rounded">${task.id}</span>
+                                        <span class="font-medium text-gray-800">${task.title}</span>
+                                        <span class="text-[10px] text-gray-400 border border-gray-200 rounded px-1">${task.duration} d.</span>
+                                    </div>
+                                    <div class="flex items-center gap-3">
+                                        <span class="text-xs font-medium text-gray-500 bg-gray-100 px-2 py-1 rounded-full"><i class="fa-solid fa-user text-gray-400 mr-1"></i> ${task.assignee}</span>
+                                    </div>
+                                </div>
+                                <div class="pl-12">
+                                    <ul class="space-y-2 mt-3">
+                    `;
+                    
+                    task.subtasks.forEach(sub => {
+                        const icon = sub.done ? '<i class="fa-solid fa-check text-green-500"></i>' : '<i class="fa-solid fa-minus text-gray-300"></i>';
+                        const textClass = sub.done ? 'text-gray-400 line-through' : 'text-gray-600';
+                        html += `
+                                        <li class="text-sm flex items-center gap-2">
+                                            <div class="w-4 text-center">${icon}</div>
+                                            <span class="${textClass}">${sub.title}</span>
+                                        </li>
+                        `;
+                    });
+
+                    html += `
+                                    </ul>
+                                </div>
+                            </li>
+                    `;
+                });
+
+                html += `
+                        </ul>
+                    </div>
+                </div>
+                `;
+            });
+            html += `</div>`;
+            container.innerHTML = html;
+        }
+
+        function renderSprint() {
+            const activeSprint = projectData.sprints.find(s => s.status === 'active');
+            
+            if(!activeSprint) {
+                container.innerHTML = `<p class="text-gray-500 text-center py-10">No hay sprints activos actualmente.</p>`;
+                return;
+            }
+
+            // Calcular fechas de los 6 días laborables de control
+            const spParts = activeSprint.startDate.split('-');
+            const sprintStart = new Date(spParts[0], spParts[1]-1, spParts[2]);
+
+            let headerDays = '';
+            let currentHeaderDate = new Date(sprintStart);
+            
+            for(let i=0; i<6; i++) {
+                // Si es domingo, saltamos al lunes para el encabezado
+                if(currentHeaderDate.getDay() === 0) {
+                     currentHeaderDate.setDate(currentHeaderDate.getDate() + 1);
+                }
+                
+                let dStr = currentHeaderDate.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+                let dayName = currentHeaderDate.toLocaleDateString('es-ES', { weekday: 'short' }).substring(0,2);
+                let borderClass = i === 0 ? 'border-l border-gray-200' : '';
+                headerDays += `<th class="p-3 font-semibold text-gray-600 text-sm text-center ${borderClass}">Día ${i+1}<br><span class="text-[10px] text-gray-400 font-normal uppercase">${dayName} ${dStr}</span></th>`;
+                
+                currentHeaderDate.setDate(currentHeaderDate.getDate() + 1);
+            }
+
+            let html = `
+                <div class="mb-6 flex justify-between items-end">
+                    <div>
+                        <h3 class="text-xl font-bold text-gray-800">${activeSprint.name}</h3>
+                        <p class="text-sm text-gray-500 mt-1 capitalize">Control de subtareas. Inicio: ${formatDateLocale(activeSprint.startDate)} (Excluye Domingos).</p>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
+                    <table class="w-full text-left border-collapse min-w-[800px]">
+                        <thead>
+                            <tr class="bg-gray-50 border-b border-gray-200">
+                                <th class="p-4 font-semibold text-gray-600 text-sm w-1/3">Tarea / Subtarea</th>
+                                <th class="p-4 font-semibold text-gray-600 text-sm text-center">Estado</th>
+                                ${headerDays}
+                            </tr>
+                        </thead>
+                        <tbody>
+            `;
+
+            activeSprint.tasks.forEach(task => {
+                html += `
+                            <tr class="bg-gray-100/50 border-b border-gray-200">
+                                <td class="p-4 font-bold text-gray-800 flex items-center gap-2">
+                                    <i class="fa-solid fa-folder-open text-blue-500"></i> ${task.title}
+                                </td>
+                                <td class="p-4 text-center">
+                                    <span class="text-xs bg-gray-100 text-gray-800 px-2 py-1 rounded-full font-semibold border border-gray-200">Por hacer</span>
+                                </td>
+                                <td colspan="6" class="border-l border-gray-200 bg-gray-50"></td>
+                            </tr>
+                `;
+
+                task.subtasks.forEach(sub => {
+                    html += `
+                            <tr class="border-b border-gray-100 hover:bg-gray-50">
+                                <td class="p-4 pl-10 text-sm text-gray-700">
+                                    <div class="flex items-center gap-2">
+                                        <i class="fa-solid fa-level-up-alt rotate-90 text-gray-300"></i> ${sub.title}
+                                    </div>
+                                </td>
+                                <td class="p-4 text-center">
+                                    <input type="checkbox" ${sub.done ? 'checked' : ''} class="w-4 h-4 text-blue-600 rounded border-gray-300 focus:ring-blue-500 cursor-pointer" onclick="toggleStatus(this)">
+                                </td>
+                    `;
+                    
+                    for(let i=0; i<6; i++) {
+                        let borderClass = i === 0 ? 'border-l border-gray-200' : '';
+                        let checked = sub.days && sub.days[i] ? 'checked' : '';
+                        // Sin días rojos por ahora ya que el proyecto "acaba de empezar"
+                        
+                        html += `
+                                <td class="p-4 text-center ${borderClass}">
+                                    <div class="flex justify-center">
+                                        <div class="w-6 h-6 rounded flex items-center justify-center ${checked ? 'bg-green-100 text-green-600' : 'bg-gray-100 text-gray-400 hover:bg-gray-200'} cursor-pointer transition-colors" onclick="toggleDay(this)">
+                                            <i class="fa-solid fa-check text-xs ${checked ? 'opacity-100' : 'opacity-0'}"></i>
+                                        </div>
+                                    </div>
+                                </td>
+                        `;
+                    }
+                    html += `</tr>`;
+                });
+            });
+
+            html += `
+                        </tbody>
+                    </table>
+                </div>
+            `;
+
+            container.innerHTML = html;
+        }
+
+        function renderGantt() {
+            let headerCells = `<div class="gantt-cell font-bold text-gray-700 bg-gray-100 sticky left-0 z-10 border-r border-gray-300 flex items-center">Tarea</div>`;
+            
+            // Generamos 30 días "laborables" (lun-sab) para el Gantt
+            let ganttDates = [];
+            let currentDateGen = new Date(globalStartDate);
+            
+            while(ganttDates.length < 30) {
+                if(currentDateGen.getDay() !== 0) { // Si no es domingo
+                    ganttDates.push(new Date(currentDateGen));
+                }
+                currentDateGen.setDate(currentDateGen.getDate() + 1);
+            }
+
+            ganttDates.forEach((date, index) => {
+                let dateStr = date.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+                let dayName = date.toLocaleDateString('es-ES', { weekday: 'short' }).substring(0,1).toUpperCase();
+                
+                headerCells += `<div class="gantt-header border-r border-gray-200">
+                                    <div>D ${index + 1}</div>
+                                    <div class="text-[10px] text-gray-400 font-normal mt-0.5">${dayName} ${dateStr}</div>
+                                </div>`;
+            });
+
+            let rowsHtml = '';
+            const colors = ['bg-blue-500', 'bg-purple-500', 'bg-orange-500', 'bg-green-500'];
+            let colorIndex = 0;
+
+            projectData.sprints.forEach(sprint => {
+                rowsHtml += `
+                    <div class="gantt-task-row">
+                        <div class="gantt-cell font-bold text-sm bg-gray-50 sticky left-0 z-10 border-r border-gray-300 flex items-center" style="grid-column: 1;">
+                            ${sprint.name}
+                        </div>
+                        <div class="gantt-bar-container bg-gray-50"></div>
+                    </div>
+                `;
+
+                sprint.tasks.forEach(task => {
+                    const color = colors[colorIndex % colors.length];
+                    colorIndex++;
+                    
+                    rowsHtml += `
+                        <div class="gantt-task-row hover:bg-gray-50">
+                            <div class="gantt-cell text-sm text-gray-700 pl-4 sticky left-0 z-10 bg-white border-r border-gray-300 flex items-center" style="grid-column: 1;">
+                                <i class="fa-solid fa-caret-right text-gray-400 mr-1"></i> ${task.title}
+                            </div>
+                            <div class="gantt-bar-container">
+                                <div class="gantt-bar ${color}" style="grid-column: ${task.startDay} / span ${task.duration};">
+                                    ${task.title} (${task.duration}d)
+                                </div>
+                                ${Array.from({length: 30}).map((_, i) => `<div class="border-r border-gray-100 h-full w-full pointer-events-none absolute" style="left: ${(i/30)*100}%; width: ${100/30}%"></div>`).join('')}
+                            </div>
+                        </div>
+                    `;
+                });
+            });
+
+            const html = `
+                <div class="mb-6">
+                    <h3 class="text-xl font-bold text-gray-800">Cronograma del Proyecto (Días Laborables)</h3>
+                    <p class="text-sm text-gray-500 mt-1 capitalize">El calendario omite automáticamente los domingos. Inicio: ${formatDateLocale(globalStartDate.toISOString().split('T')[0])}.</p>
+                </div>
+                
+                <div class="bg-white border border-gray-200 rounded-xl shadow-sm overflow-hidden">
+                    <div class="gantt-grid pb-4">
+                        ${headerCells}
+                        ${rowsHtml}
+                    </div>
+                </div>
+                
+                <div class="mt-6 flex gap-4 text-xs text-gray-500 justify-center">
+                    <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-blue-500 block"></span> Infraestructura</div>
+                    <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-purple-500 block"></span> Integración</div>
+                    <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-orange-500 block"></span> Frontend Energía</div>
+                    <div class="flex items-center gap-1"><span class="w-3 h-3 rounded bg-green-500 block"></span> Frontend Telefonía</div>
+                </div>
+            `;
+            
+            container.innerHTML = html;
+        }
+
+        window.toggleDay = function(el) {
+            const icon = el.querySelector('i');
+            if(el.classList.contains('bg-gray-100')) {
+                el.classList.remove('bg-gray-100', 'text-gray-400');
+                el.classList.add('bg-green-100', 'text-green-600');
+                icon.classList.remove('opacity-0');
+                icon.classList.add('opacity-100');
+            } else {
+                el.classList.add('bg-gray-100', 'text-gray-400');
+                el.classList.remove('bg-green-100', 'text-green-600');
+                icon.classList.add('opacity-0');
+                icon.classList.remove('opacity-100');
+            }
+        };
+
+        window.toggleStatus = function(checkbox) {
+            const rowText = checkbox.closest('tr').querySelector('.text-gray-700, .text-gray-400');
+            if(checkbox.checked) {
+                rowText.classList.replace('text-gray-700', 'text-gray-400');
+                rowText.classList.add('line-through');
+            } else {
+                rowText.classList.replace('text-gray-400', 'text-gray-700');
+                rowText.classList.remove('line-through');
+            }
+        };
+
+        // INICIALIZACIÓN
+        document.addEventListener('DOMContentLoaded', () => {
+            // Si el inicio por defecto es domingo, pasarlo al lunes
+            if(globalStartDate.getDay() === 0) {
+                globalStartDate.setDate(globalStartDate.getDate() + 1);
+            }
+            
+            // Establecer valor del input de fecha
+            const dateStr = globalStartDate.toISOString().split('T')[0];
+            document.getElementById('project-start-date').value = dateStr;
+            
+            // Realizar cálculo inicial
+            recalculateDates();
+            
+            // Iniciar en la pestaña de Dashboard
+            switchTab('dashboard');
+        });
+
+    </script>
+</body>
+</html>
